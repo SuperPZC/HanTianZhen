@@ -1,0 +1,210 @@
+韩添帧 · MIT 许可证
+
+版权所有 © 2026 上行八度
+
+免费授予任何取得本软件及相关文档副本的人不受限制地使用本软件的权利，包括使用、复制、修改、合并、发布、分发、再许可及销售软件副本，并允许获得本软件的人行使上述权利，但须满足以下条件。
+
+所有副本或实质性部分均须保留上述版权声明及本许可声明。
+
+本软件按原样提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性及不侵权担保。无论基于合同、侵权或其他理由，作者或版权持有人均不对因本软件、其使用或其他交易引起或与之有关的任何索赔、损害或其他责任承担责任。
+
+适用范围仅限韩添帧原创代码。图标、第三方组件、Lossless.dll 及其模型不在本授权范围内。标准版需自行导入正版文件。
+
+
+上游与第三方组件
+
+lsfg-vk-android 及 framegen
+版权所有 © 2025 lsfg-vk
+采用 MIT 许可证，授权条件与免责条款同上，保留各自版权声明。
+
+volk
+版权所有 © 2018–2025 Arseny Kapoulkine
+采用 MIT 许可证，条款同上。
+
+DXBC 转换组件 · zlib/libpng
+版权所有 © 2017 Philip Rebohle、2019 Joshua Ashton、2019 Robin Kertels、2023 Jeffrey Ellison
+
+本软件按原样提供，不附带明示或默示担保。作者不对使用本软件造成的损害承担责任。允许任何人出于任何目的使用本软件，包括商业用途，并自由修改和再分发，但须遵守以下条件。
+
+一、不得歪曲软件来源或声称自己编写了原软件。欢迎在产品文档中致谢，但不强制要求。
+二、修改过的源代码版本须明确标记，不得冒充原版。
+三、不得从任何源代码发行版中删除或更改本声明。
+
+上游项目范围说明
+
+FrankBarretta 的 LSFG-Android 顶层文件采用 MIT，其安卓应用另有禁止商用及上架 Play 商店等条款。韩添帧使用独立客户端和上游引擎，不对上游应用重新授权。
+
+以下保留各许可证原文
+
+MIT License
+Copyright (c) 2026 上行八度
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+lsfg-vk-android/
+## MIT License
+
+Copyright (c) 2025 lsfg-vk
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+lsfg-vk-android/framegen
+## MIT License
+
+Copyright (c) 2025 lsfg-vk
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+lsfg-vk-android/thirdparty\dxbc
+                  Copyright (c) 2017 Philip Rebohle
+                  Copyright (c) 2019 Joshua Ashton
+                  Copyright (c) 2019 Robin Kertels
+                  Copyright (c) 2023 Jeffrey Ellison
+
+                          zlib/libpng license
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+– The origin of this software must not be misrepresented; you must not
+  claim that you wrote the original software. If you use this software
+  in a product, an acknowledgment in the product documentation would be
+  appreciated but is not required.
+
+– Altered source versions must be plainly marked as such, and must not
+  be misrepresented as being the original software.
+
+– This notice may not be removed or altered from any source distribution.
+
+
+lsfg-vk-android/thirdparty\volk
+Copyright (c) 2018-2025 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+
+
+MIT License
+
+Copyright (c) 2025 lsfg-vk contributors (PancakeTAS and others)
+    https://github.com/PancakeTAS/lsfg-vk
+Copyright (c) 2026 FrankBarretta — LSFG-Android repository
+    https://github.com/FrankBarretta/LSFG-Android
+
+================================================================================
+
+SCOPE OF THIS FILE
+
+This MIT License covers ONLY the top-level files of this repository
+(the root README, the top-level configuration, and any other content that
+is NOT inside one of the directories listed below). The two main
+subdirectories of this repository carry their own licenses, which prevail
+over this file within their respective trees:
+
+  - LSFG-Android/       — Custom License (No Play Store, No Commercial Use).
+                          See LSFG-Android/LICENSE.
+  - lsfg-vk-android/    — MIT License (upstream lsfg-vk).
+                          See lsfg-vk-android/LICENSE.md.
+
+If you redistribute the repository as a whole, you must reproduce all three
+license files and respect the most restrictive terms applicable to each
+subtree.
+
+`Lossless.dll` is the property of THS / Lossless Scaling and is NOT part of
+this repository or any of its subdirectories. It is not distributed,
+redistributed, or bundled by this project under any circumstances. Users
+must provide their own copy from a legitimately purchased Steam license.
+
+================================================================================
+
+MIT LICENSE TERMS (apply to the top-level files only)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,0 +1,16 @@
+/dist/
+/vendor/
+/build/
+*.apk
+*.aab
+*.idsig
+*.dll
+*.DLL
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.log
+.env*
+local.properties
