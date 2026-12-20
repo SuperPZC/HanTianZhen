@@ -37,7 +37,7 @@
 
 ## 作者与许可
 
-作者 **上行八度** · [哔哩哔哩](https://b23.tv/IH1x3Oa) · [抖音](https://v.douyin.com/hoyukp5y4kw/) · [小红书](https://xhslink.cn/o/Ac6V0LesdNh) · 微信公众号「上行八度」
+作者 **上行八度** · [哔哩哔哩](https://b23.tv/IH1x3Oa)
 
 感谢 [LSFG-Android](https://github.com/FrankBarretta/LSFG-Android)、[lsfg-vk-android](https://github.com/FrankBarretta/lsfg-vk-android)、[volk](https://github.com/zeux/volk) 和 [DXBC 存档](https://github.com/AlkaidLab/lsfg-vk-android-legacy)。本项目由第三方独立开发，与 Lossless Scaling 官方无隶属关系。
 
