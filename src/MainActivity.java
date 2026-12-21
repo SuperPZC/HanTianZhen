@@ -23,7 +23,28 @@ public final class MainActivity extends Activity {
     TextView status,checkDot,diagnosis,cta,other;
     final TextView[] tags=new TextView[3];
     TextView[] engines;
-    Switch vsync;
+    Switch vsync,asyncToggle;
+    TextView[] sizeOptions;
+    LinearLayout controls,presetCard;
+    boolean wide;
+    void updatePreset(){
+        if(page!=0||sizeOptions==null)return;
+        mark(sizeOptions,3);
+        asyncToggle.setChecked(ls.getBoolean("async",true));
+        vsync.setChecked(hud.getBoolean("vsync",true));
+        key="";refresh();
+    }
+    LinearLayout column(int gap){
+        ScrollView scroll=new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);
+        params.leftMargin=dp(gap);
+        controls.addView(scroll,params);
+        LinearLayout content=box(false);
+        content.setPadding(0,0,0,dp(16));
+        scroll.addView(content,-1,-2);
+        return content;
+    }
     boolean foreground;
     final Runnable watch=new Runnable(){
         public void run(){
@@ -112,13 +133,17 @@ public final class MainActivity extends Activity {
         if(page==0 && index!=0)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backPage);
         if(page!=0 && index==0)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backPage);
-        page=index;key="";layout.removeAllViews();
+        page=index;key="";presetCard=null;layout.removeAllViews();
+        if(layout.getParent() instanceof View){
+            View parent=(View)layout.getParent();
+            int available=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
+            if(available>0)layout.getLayoutParams().width=Math.min(dp(wide&&page==0?1160:620),available);
+        }
         LinearLayout bar=add(layout,box(true),62,0);
         if(page==0){
-            TextView seal=label("韓",20,0xffffecd6,true);
-            seal.setGravity(Gravity.CENTER);seal.setRotation(-5);
-            seal.setBackground(Ink.shape(0xffac4132,dp(7),0xffe68a6c));
-            bar.addView(seal,dp(34),dp(34));
+            ImageView seal=new ImageView(this);
+            seal.setImageResource(R.drawable.jade_bottle);seal.setRotation(-5);seal.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            bar.addView(seal,dp(34),dp(40));
             TextView brand=label("韩添帧",23,TEXT,true);brand.setLetterSpacing(.08f);flex(bar,brand,12);
             ImageButton gear=new ImageButton(this);gear.setImageResource(R.drawable.gear);
             gear.setColorFilter(accent);gear.setBackgroundColor(0);gear.setContentDescription("设置");click(gear,()->show(1));
@@ -128,9 +153,9 @@ public final class MainActivity extends Activity {
             bar.addView(back,dp(44),dp(48));
             flex(bar,label(new String[]{"","设置","高级与诊断","关于"}[page],20,TEXT,true),4);
         }
-        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
-        layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        stack=box(false);stack.setPadding(0,0,0,dp(16));scroll.addView(stack,-1,-2);
+        controls=box(true);
+        layout.addView(controls,new LinearLayout.LayoutParams(-1,0,1));
+        stack=column(0);
         if(page==0)home();else if(page==1)settings();else if(page==2)advanced();else about();
         refresh();
     }
@@ -166,10 +191,12 @@ public final class MainActivity extends Activity {
         LinearLayout file=add(c,box(true),-2,2);
         checkDot=label("",13,JADE,false);flex(file,checkDot,0);
         chooseDll=btn("",this::pickDll);file.addView(chooseDll);
+        if(wide)stack=column(18);
+        Presets.home(this);
         c=card();
         title(c,"采集与同步","原尺寸跟随共享窗口，最大约 830 万像素。高分屏建议先试 50% 运动分辨率。异步缓冲为 80 至 120 毫秒。采集设置在下次共享生效，同步设置在下次启动插帧时读取。");
         int[] heights={720,900,1080,CaptureSize.NATIVE};
-        TextView[] opts=segments(c,"720p","900p","1080p","原尺寸");
+        TextView[] opts=sizeOptions=segments(c,"720p","900p","1080p","原尺寸");
         for(int i=0;i<opts.length;i++){
             int j=i;if(heights[i]==captureHeight)mark(opts,i);
             click(opts[i],()->{
@@ -178,7 +205,7 @@ public final class MainActivity extends Activity {
                 if(ProjectionService.sharing!=0)say("下次共享时生效");
             });
         }
-        toggle(c,"异步插帧",ls,"async");divider(c);
+        asyncToggle=toggle(c,"异步插帧",ls,"async");divider(c);
         vsync=toggle(c,"垂直同步",hud,"vsync");
         TextView hint=add(c,label("ⓘ  授权请选择「单个应用」",13,0xffc0beac,false),-2,2);
         hint.setPadding(dp(12),dp(11),dp(10),dp(11));hint.setBackground(Ink.shape(0xff282a26,dp(9),0));
@@ -194,6 +221,7 @@ public final class MainActivity extends Activity {
     }
     TextView chooseDll,engineHint;
     void refresh(){
+        if(page==0)Presets.sync(this);
         if(page!=0&&page!=2)return;
         boolean busy=LsfgSettings.importing(),ready=LsfgSettings.ready(this);
         int e=LsfgSettings.four(this)?2:LsfgSettings.enabled(this)?1:0;
@@ -285,24 +313,15 @@ public final class MainActivity extends Activity {
         themeCard();
         LinearLayout c=card();
         title(c,"插帧偏好",null);
-        if(LsfgSettings.enabled(this)){
-            add(c,label("运动分辨率",14,MUTED,false),-2,6);
-            TextView[] a=segments(c,"50%","75%");
-            mark(a,LsfgSettings.flowPercent(this)==50?0:1);
-            for(int i=0;i<2;i++){
-                int j=i;
-                click(a[i],()->{LsfgSettings.setFlowPercent(this,j==0?50:75);mark(a,j);});
-            }
-            add(c,label("重启插帧后生效",13,MUTED,false),-2,10);
-        }else add(c,label("可在悬浮菜单中调整目标帧率",14,MUTED,false),-2,8);
         link(c,"悬浮窗权限",this::permission);
         link(c,"使用说明",this::guide);
         link(c,"高级与诊断",()->show(2));
     }
     void advanced(){
+        Presets.advanced(this);
         LinearLayout c=card();
         title(c,"设备与版本",null);
-        add(c,label(Build.MANUFACTURER+"  "+Build.MODEL+"\n"+Build.SOC_MODEL+"  ·  Android "+Build.VERSION.RELEASE+"\n韩添帧  0.16.0",15,TEXT,false),-2,6).setLineSpacing(dp(6),1);
+        add(c,label(Build.MANUFACTURER+"  "+Build.MODEL+"\n"+Build.SOC_MODEL+"  ·  Android "+Build.VERSION.RELEASE+"\n韩添帧  0.20.0",15,TEXT,false),-2,6).setLineSpacing(dp(6),1);
         c=card();title(c,"引擎校验",null);
         diagnosis=add(c,label("",14,TEXT,false),-2,5);diagnosis.setLineSpacing(dp(6),1);
         c=card();title(c,"本机日志","日志记录时间、系统、芯片、亮度、性能和错误信息。不保存画面、音频、标题或网址。本机保留最近约 2 MiB，不自动上传。");
@@ -397,7 +416,11 @@ public final class MainActivity extends Activity {
             v.setPadding(i.left,i.top,i.right,i.bottom);return w;
         });
         root.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{
-            int width=Math.min(dp(620),r-l-v.getPaddingLeft()-v.getPaddingRight());
+            int available=r-l-v.getPaddingLeft()-v.getPaddingRight();
+            float d=getResources().getDisplayMetrics().density;
+            boolean next=HomeLayout.wide((int)(available/d),(int)((bt-t)/d),getResources().getConfiguration().smallestScreenWidthDp);
+            if(next!=wide){wide=next;if(page==0)show(0);}
+            int width=Math.min(dp(wide&&page==0?1160:620),available);
             ViewGroup.LayoutParams lp=layout.getLayoutParams();
             if(width>0&&lp.width!=width){lp.width=width;layout.setLayoutParams(lp);}
         });
@@ -406,7 +429,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);}
     @Override public void onBackPressed(){if(page!=0)show(0);else super.onBackPressed();}
     @Override public void onResume(){
-        super.onResume();foreground=true;
+        super.onResume();foreground=true;Presets.resume(this);
         if(page==0)vsync.setChecked(hud.getBoolean("vsync",true));
         main.removeCallbacks(watch);watch.run();
     }

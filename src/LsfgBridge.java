@@ -200,6 +200,12 @@ final class LsfgBridge {
     }
     // 4.0 writes a leased display slot directly. Its release fence must be
     // satisfied before Vulkan acquires it. Only publish after device completion.
+    private int phase1Hits,phase2Hits,published,lookups,failedLookups;
+    private long copyTotalUs;
+    private final DiagWindow waitWindow=new DiagWindow();
+    private final DiagWindow publishWindow=new DiagWindow();
+    private long dispatchNs;
+    int lastPublished,lastUsed,lastMissing;
     private void finish(){
         if(!pending)return;
         long start=System.nanoTime();
@@ -208,6 +214,7 @@ final class LsfgBridge {
         synchronized(this){waitUs+=elapsed;peakWaitUs=Math.max(peakWaitUs,elapsed);}
         pending=false;
         if(end>=0){
+            long copyStart=System.nanoTime();
             if(!direct){
                 for(int phase=0;phase<indices.length;phase++){
                     int index=indices[phase]=reserveOutput();
@@ -216,11 +223,19 @@ final class LsfgBridge {
                 if(split)glFinish();
             }
             slots.publishPair(indices,end);
+            long done=System.nanoTime();
+            synchronized(this){
+                published+=indices.length;
+                waitWindow.add(elapsed);
+                copyTotalUs+=(done-copyStart)/1000;
+                publishWindow.add((done-dispatchNs)/1000);
+            }
         }
     }
     void feed(int image,long time,boolean prime){
         long start=System.nanoTime();
         finish();
+        dispatchNs=System.nanoTime();
         source(image);
         if(direct){
             // The history-only prefix needs one new input and no output slot.
@@ -253,7 +268,8 @@ final class LsfgBridge {
     int midpoint(long target,int ordinal){
         if(!split && pending && end==target)finish();
         int i=slots.acquire(FrameSlots.key(target,ordinal));
-        if(i<0)return 0;
+        lookups++;if(i<0){failedLookups++;return 0;}
+        if(ordinal==1)phase1Hits++;else if(ordinal==2)phase2Hits++;
         used++;return cached[i];
     }
     void releaseMidpoint(){
@@ -276,6 +292,10 @@ final class LsfgBridge {
             " split="+split+" jobUs="+lastJobUs+" jobMaxUs="+peakComputeUs+" jobCount="+completed+" jobOver40ms="+over40+
             " publishUs="+(publishUs/Math.max(1,completed))+" publishMaxUs="+peakPublishUs+
             " expiredMid="+slots.takeExpired()+" passedMid="+slots.takeSuperseded();
+        lastPublished=published;lastUsed=used;lastMissing=failedLookups;
+        s+=" phase1Hits="+phase1Hits+" phase2Hits="+phase2Hits+" published="+published+" requests="+lookups+" lookupMiss="+failedLookups+
+            " copyPublishTotalUs="+copyTotalUs+waitWindow.take("syncWait")+publishWindow.take("feedPublish");
+        phase1Hits=phase2Hits=published=lookups=failedLookups=0;copyTotalUs=0;
         jobs=used=missing=completed=over40=0;waitUs=peakWaitUs=computeUs=peakComputeUs=publishUs=peakPublishUs=0;
         return s;
     }

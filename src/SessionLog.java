@@ -61,7 +61,7 @@ final class SessionLog {
 
     private static String clean(String text) {
         if (text == null) return "-";
-        if (text.length() > 1200) text = text.substring(0, 1200);
+        if (text.length() > 2048) text = text.substring(0, 2048);
         if (PRIVATE.matcher(text).find()) return "[redacted]";
         return CONTROL.matcher(text).replaceAll(" ");
     }
@@ -75,7 +75,7 @@ final class SessionLog {
         }
         // Leave regex filtering off the EGL and UI threads. Bound queued text
         // here; the writer still redacts it before any file operation.
-        enqueue(text!=null && text.length()>1200?text.substring(0,1200):text, false);
+        enqueue(text!=null && text.length()>2048?text.substring(0,2048):text, false);
     }
 
     static void error(String stage, Throwable e) {

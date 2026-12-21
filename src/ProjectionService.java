@@ -28,6 +28,16 @@ public final class ProjectionService extends Service implements Choreographer.Vs
     int width,height,limit,sequence,sharedWidth,sharedHeight;
     volatile boolean active,closed;
     static int sharing;
+    static ProjectionService current;
+    void resetQuality(){guard2=new DoubleGuard();}
+    void applyPreset(){
+        if(closed)return;
+        guard2=new DoubleGuard();
+        limit=CaptureSize.NATIVE;
+        int old=sequence;
+        resize(sharedWidth,sharedHeight);
+        if(sequence==old)restart();
+    }
     static String liveEngine="",liveSize="";
     boolean visible=true,armed;
     final ScheduledExecutorService sampler=Executors.newSingleThreadScheduledExecutor();
@@ -36,10 +46,17 @@ public final class ProjectionService extends Service implements Choreographer.Vs
     long lastUpdate;
     final FramePacer.RefreshRetry refreshRetry=new FramePacer.RefreshRetry();
     private int retryMode;
+    private final RefreshTrial trial=new RefreshTrial();
+    private int alternateId;
+    private long lastTouch;
+    private Surface outputVote;
+    private void releaseVote(){
+        if(outputVote!=null){outputVote.release();outputVote=null;}
+    }
     final FramePacer pacer=new FramePacer();
     boolean sync;
     int target,multiplier;
-    volatile int flowPercent=100;
+    volatile int flowPercent=75;
     volatile boolean useLsfg,lsfg4;
     volatile boolean asyncLsfg;
     volatile int lsfgPercent,lsfgMultiplier;
@@ -71,7 +88,7 @@ public final class ProjectionService extends Service implements Choreographer.Vs
             Display device=getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
             Context overlay=createWindowContext(device,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null);
             windows=overlay.getSystemService(WindowManager.class);
-            SessionLog.event("SESSION v0.16.0 sdk="+Build.VERSION.SDK_INT+" soc="+Build.SOC_MODEL+
+            SessionLog.event("SESSION v0.20.0 schema=1 sdk="+Build.VERSION.SDK_INT+" soc="+Build.SOC_MODEL+
                 " refresh="+device.getRefreshRate()+" limit="+limit+" output=TextureView");
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,intent.getParcelableExtra("grant",Intent.class));
             projection.registerCallback(new MediaProjection.Callback(){
@@ -111,7 +128,7 @@ public final class ProjectionService extends Service implements Choreographer.Vs
             try{
                 input.setDefaultBufferSize(x,y);
                 if(display!=null)display.resize(x,y,getResources().getDisplayMetrics().densityDpi);
-                if(active)prime();
+                if(active)prime();else schedulePrewarm();
             }catch(RuntimeException ex){fail("画面尺寸变化，请重试",ex);}
         }
     }
@@ -153,6 +170,7 @@ public final class ProjectionService extends Service implements Choreographer.Vs
                 if(!armed || !active)return false;
                 int action=event.getActionMasked();
                 if(action==MotionEvent.ACTION_DOWN){
+                    lastTouch=SystemClock.elapsedRealtime();
                     x=event.getX();y=event.getY();
                     edge=x<=32*density?1:x>=v.getWidth()-32*density?-1:0;
                 }else if(action==MotionEvent.ACTION_POINTER_DOWN){
@@ -172,7 +190,7 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         windows.addView(root,layer);
         hud=new FloatingHud(ctx,windows,this::begin,()->pause("controls",null),this::restart,this::stopSelf,this::openApp,this::changeSync);
         hud.captureSize(sharedWidth,sharedHeight,width,height);
-        hud.show();sharing=1;
+        hud.show();sharing=1;current=this;
     }
     void openApp(){
         if(active)pause("open_app",null);
@@ -181,7 +199,11 @@ public final class ProjectionService extends Service implements Choreographer.Vs
     }
     @Override public void onConfigurationChanged(Configuration config){
         super.onConfigurationChanged(config);
-        if(hud!=null&&!closed)hud.reposition();
+        if(hud!=null&&!closed){
+            hud.reposition();
+            Rect b=windows.getMaximumWindowMetrics().getBounds();
+            predictSize(b.width(),b.height());
+        }
     }
     void begin(){
         if(closed || active)return;
@@ -193,19 +215,86 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         Choreographer.getInstance().postVsyncCallback(this);
     }
     void restart(){
+        if(!active){schedulePrewarm();return;}
         if(closed || !active || !visible)return;
         // Keep the projection and the one display callback. prime() advances
         // the session token and re-checks the new configuration on FilmEGL.
         SessionLog.event("RESTART from="+sequence);
         prime();
     }
+    private boolean balanceSaved,originalBalance;
+    private void windowBalance(boolean test){
+        if(Build.VERSION.SDK_INT<35)return;
+        try{
+            if(test&&!balanceSaved){originalBalance=layer.isFrameRatePowerSavingsBalanced();balanceSaved=true;}
+            if(!balanceSaved)return;
+            layer.setFrameRatePowerSavingsBalanced(test?false:originalBalance);
+            SessionLog.event("WINDOW_BALANCE test="+test+" before="+originalBalance+" now="+layer.isFrameRatePowerSavingsBalanced());
+            if(!test)balanceSaved=false;
+        }catch(RuntimeException ex){SessionLog.error("window_balance",ex);}
+    }
+    private DoubleGuard guard2=new DoubleGuard();
+    private android.widget.TextView notice;
+    private final Runnable hideNotice=()->{
+        if(notice!=null){
+            try{windows.removeViewImmediate(notice);}catch(RuntimeException ignored){}
+            notice=null;
+        }
+    };
+    void showStatus(String msg){
+        main.removeCallbacks(hideNotice);hideNotice.run();
+        if(closed||root==null)return;
+        try{
+            float dp=getResources().getDisplayMetrics().density;
+            int p=Math.round(dp*12);
+            notice=new TextView(root.getContext());
+            notice.setText(msg);notice.setTextSize(14);notice.setTextColor(Ink.accent);
+            notice.setPadding(2*p,p,2*p,p);notice.setBackground(Ink.shape(Ink.BG,2*p,Ink.LINE));
+            WindowManager.LayoutParams lp=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
+            lp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;lp.y=4*p;
+            lp.alpha=.78f;
+            windows.addView(notice,lp);main.postDelayed(hideNotice,4500);
+            SessionLog.event("PREWARM_NOTICE attached=true");
+        }catch(RuntimeException e){SessionLog.error("notice",e);notice=null;toast(msg);}
+    }
+    private void changeQuality(int next,String reason){
+        SessionLog.event("DOUBLE_GUARD attempt="+sequence+" from="+lsfgPercent+" to="+next+" reason="+reason);
+        prime();
+        showStatus("双倍稳帧 · 运动分辨率调整至 "+next+"% · 正在加载");
+    }
+    private void predictSize(int x,int y){
+        if(!active&&!closed&&DoubleGuard.swapped(sharedWidth,sharedHeight,x,y)){
+            SessionLog.event("SIZE_PREDICT source="+x+"x"+y);
+            resize(x,y);
+        }
+    }
+    private final Runnable prepareIdle=()->{
+        if(closed||active||video==null||input==null||!LsfgSettings.enabled(this)
+                || !getSharedPreferences("lsfg",MODE_PRIVATE).getBoolean("async",true))return;
+        int m=LsfgSettings.multiplier(this);
+        video.prewarm(new WarmKey(width,height,guard2.flow(width,height,LsfgSettings.flowPercent(this),m,true),m,LsfgSettings.four(this)));
+    };
+    private void schedulePrewarm(){
+        main.removeCallbacks(prepareIdle);
+        if(!active&&!closed)main.postDelayed(prepareIdle,500);
+    }
+    private void policyLog(){
+        try{
+            android.content.ContentResolver cr=getContentResolver();
+            SessionLog.event("DISPLAY_POLICY min="+android.provider.Settings.System.getFloat(cr,"min_refresh_rate",-1f)+
+                " peak="+android.provider.Settings.System.getFloat(cr,"peak_refresh_rate",-1f)+
+                " powerSave="+getSystemService(PowerManager.class).isPowerSaveMode());
+        }catch(RuntimeException ex){SessionLog.event("DISPLAY_POLICY unavailable");}
+    }
     void changeSync(){
+        policyLog();
         if(!active)return;
         SharedPreferences prefs=getSharedPreferences("floating_hud",0);
         sync=prefs.getBoolean("vsync",true);target=useLsfg?0:prefs.getInt("fps",0);
         multiplier=useLsfg?lsfgMultiplier:prefs.getInt("multiplier",2);
-        int scale=prefs.getInt("flowPercent",100);
-        flowPercent=scale==50 || scale==75 ? scale : 100;
+        int scale=prefs.getInt("flowPercent",75);
+        flowPercent=scale==50 ? 50 : 75;
         Display d=root.getDisplay();
         hz=d.getRefreshRate();
         Display.Mode current=d.getMode();
@@ -223,6 +312,9 @@ public final class ProjectionService extends Service implements Choreographer.Vs
             vote=FramePacer.movieDoubleRate(rates,hz);
         int selected=useLsfg?FramePacer.modeIndex(rates,activeMode,vote):-1;
         refreshRetry.reset();
+        trial.reset(sync && useLsfg && !lsfg4 && multiplier==3 && target==0?rates:null);
+        windowBalance(trial.stage!=0);
+        alternateId=trial.alternate<0?0:modes[trial.alternate].getModeId();
         int fallback=FramePacer.modeIndex(rates,activeMode,120f);
         retryMode=sync && useLsfg && lsfg4 && multiplier==2 && vote>121 && fallback>=0
             ?modes[fallback].getModeId():0;
@@ -235,11 +327,27 @@ public final class ProjectionService extends Service implements Choreographer.Vs
             " modes="+java.util.Arrays.toString(rates));
     }
     private void voteView(float rate){
+        if(outputVote!=null)try{
+            float request=trial.stage==0||trial.stage==3?0:rate;
+            if(request>0)outputVote.setFrameRate(request,Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,Surface.CHANGE_FRAME_RATE_ALWAYS);
+            else outputVote.clearFrameRate();
+            SessionLog.event("SURFACE_VOTE stage="+trial.stage+" hz="+request);
+        }catch(RuntimeException ex){SessionLog.error("surface_vote",ex);}
         if(Build.VERSION.SDK_INT>=35)try{
-            screen.setRequestedFrameRate(rate>0?rate:View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+            root.setRequestedFrameRate(trial.stage>=2?View.REQUESTED_FRAME_RATE_CATEGORY_HIGH:View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+            screen.setRequestedFrameRate(trial.stage>=2?View.REQUESTED_FRAME_RATE_CATEGORY_HIGH:rate>0?rate:View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
         }catch(RuntimeException ex){SessionLog.error("view_rate",ex);}
     }
+    private final DiagWindow textureGaps=new DiagWindow();
+    private long startNs,textureNs,displayWindowNs,priorTickNs;
+    private int tickCallbacks,scheduledTicks,diagCap;
+    private final DiagWindow tickGaps=new DiagWindow();
     void prime(){
+        guard2.reset();main.removeCallbacks(hideNotice);hideNotice.run();
+        main.removeCallbacks(prepareIdle);
+        startNs=displayWindowNs=System.nanoTime();textureNs=priorTickNs=0;
+        tickCallbacks=scheduledTicks=diagCap=0;
+        textureGaps.reset();tickGaps.reset();
         main.removeCallbacks(timeout);
         backEnabled(false);
         sharing=2;liveEngine="";
@@ -250,6 +358,11 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         asyncLsfg=getSharedPreferences("lsfg",MODE_PRIVATE).getBoolean("async",true);
         lsfgPercent=LsfgSettings.flowPercent(this);
         lsfgMultiplier=LsfgSettings.multiplier(this);
+        lsfgPercent=guard2.flow(width,height,lsfgPercent,lsfgMultiplier,useLsfg&&asyncLsfg);
+        SessionLog.event("FLOW_CHOICE requested="+LsfgSettings.flowPercent(this)+" actual="+lsfgPercent);
+        SessionLog.event("CONFIG attempt="+sequence+" lsfg="+useLsfg+" four="+lsfg4+" async="+asyncLsfg+
+            " flow="+lsfgPercent+" mult="+(useLsfg?lsfgMultiplier:getSharedPreferences("floating_hud",0).getInt("multiplier",2))+
+            " size="+width+"x"+height+" model="+Build.MODEL);
         if(!useLsfg)hud.engine("独立算法");
         // Keep the TextureView compositing during the probe, without covering the player.
         layer.alpha=.78f;layer.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
@@ -262,17 +375,29 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         changeSync();
         SessionLog.event("START attempt="+sequence+" probe=badge captureConnected="+(surface!=null));
         if(video!=null)video.start(sequence,width,height);
-        main.postDelayed(timeout,lsfg4?45000:useLsfg?(lsfgMultiplier>2?30000:20000):8500);
+        main.postDelayed(timeout,lsfg4?45000:useLsfg?(lsfgMultiplier>2?45000:35000):8500);
     }
     void engineResult(int token,boolean ok,boolean split,boolean four){
         if(closed||!active||sequence!=token)return;
         liveEngine=ok?(four?"LSFG 4.0":"LSFG 3.1"):"独立算法";
+        SessionLog.event("ENGINE_ACTIVE attempt="+token+" wanted="+(lsfg4?"4.0":"3.1")+" actual="+(ok?(four?"4.0":"3.1"):"GLES")+" split="+split+" flow="+lsfgPercent);
         if(lsfg4)getSharedPreferences("lsfg",0).edit().putString("last40",four?"自检通过":"启动失败，已回退").apply();
         if(ok){
             hud.ready();
-            if(lsfg4&&!four)toast("4.0 自检未通过，本次使用 3.1。请检查正版 DLL 版本并导出日志。");
+            if(lsfg4&&!four){
+                SessionLog.event("ENGINE_FALLBACK attempt="+token+" flow="+lsfgPercent+" actual=3.1");
+                showStatus("4.0 启动失败 · 已切换到 3.1 · "+lsfgPercent+"%");
+            }
             hud.engine((four?"LSFG 4.0 · ":lsfg4?"LSFG 3.1 回退 · ":"LSFG 3.1 · ")+(split?"异步":"串行")+" · "+lsfgMultiplier+"× · "+lsfgPercent+"%");
         }else{
+            if(!lsfg4 && lsfgMultiplier==2 && lsfgPercent==60){
+                changeQuality(guard2.reduce(width,height,60),"init");return;
+            }
+            if(!lsfg4 && lsfgMultiplier==3){
+                LsfgSettings.setMultiplier(this,2);
+                pause("triple_failed","3× 自检失败，已切回 2×，请重新开启");
+                return;
+            }
             useLsfg=false;
             changeSync();
             hud.engine("独立算法（LSFG 回退）");
@@ -281,14 +406,17 @@ public final class ProjectionService extends Service implements Choreographer.Vs
     }
     void pause(String reason,String message){
         if(!active||closed)return;
-        SessionLog.event("RETURN reason="+reason+" armed="+armed+" textureUpdates="+updates);
+        SessionLog.event("RETURN attempt="+sequence+" elapsedMs="+(System.nanoTime()-startNs)/1000000+" reason="+reason+" armed="+armed+" textureUpdates="+updates);
         boolean armedBeforePause=armed;
         active=false;armed=false;sequence++;
-        if(video!=null)video.cancel("controls".equals(reason) && useLsfg && asyncLsfg && armedBeforePause);
+        boolean keepWarm=useLsfg && asyncLsfg && armedBeforePause &&
+            ("controls".equals(reason)||"three_fingers".equals(reason)||"system_back".equals(reason));
+        SessionLog.event("PAUSE keepWarm="+keepWarm);
+        if(video!=null)video.cancel(keepWarm);
         main.removeCallbacks(timeout);
         Choreographer.getInstance().removeVsyncCallback(this);
         badgeProbe=null;screen.setAlpha(.01f);
-        layer.preferredRefreshRate=0;layer.preferredDisplayModeId=0;voteView(0);
+        windowBalance(false);trial.reset(null);layer.preferredRefreshRate=0;layer.preferredDisplayModeId=0;voteView(0);
         backEnabled(false);
         layer.alpha=0;layer.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         windows.updateViewLayout(root,layer);
@@ -311,13 +439,18 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         if(armed && SystemClock.uptimeMillis()-lastUpdate>9500){
             issue(sequence,"texture_stalled");return;
         }
+        long tickNs=frame.getFrameTimeNanos();
+        if(priorTickNs!=0)tickGaps.add((tickNs-priorTickNs)/1000);
+        priorTickNs=tickNs;tickCallbacks++;
         float actual=root.getDisplay().getRefreshRate();
         if(Math.abs(hz-actual)>.3f){hz=actual;SessionLog.event("displayHz="+hz);}
         int cap=target==0 && multiplier!=0?144:target;
-        if(sync && useLsfg && lsfg4 && multiplier==2 && target==0 && hz>144)
+        if(sync && useLsfg && ((lsfg4 && multiplier==2)||(!lsfg4 && multiplier==3)) && target==0 && hz>144)
             cap=(int)Math.ceil(hz);
+        diagCap=cap;
         if(pacer.due(frame.getFrameTimeNanos(),frame.getPreferredFrameTimeline().getExpectedPresentationTimeNanos(),
                 hz,sync,cap) && video!=null && input!=null){
+            scheduledTicks++;
             double budget=FramePacer.target(hz,cap);
             if(useLsfg && sync && armed){
                 // VSync callbacks precede the TextureView traversal. Let it latch
@@ -337,21 +470,29 @@ public final class ProjectionService extends Service implements Choreographer.Vs
     @Override public void onSurfaceTextureAvailable(SurfaceTexture st,int w,int h){
         if(closed)return;
         SessionLog.event("texture available "+w+"x"+h+" hw="+screen.isHardwareAccelerated());
+        releaseVote();
+        try{outputVote=new Surface(st);}catch(RuntimeException ex){SessionLog.error("vote_create",ex);}
         video=new VideoOutput(this,st,w,h);
+        predictSize(w,h);
         if(active)prime();
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st,int w,int h){
         if(armed && sharedWidth>sharedHeight && w<h)leaveVideo("display_portrait");
         if(video!=null)video.resize(w,h);
+        predictSize(w,h);
     }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st){
         if(!closed && active)pause("texture_destroyed","请重新点插帧");
+        releaseVote();
         if(video==null)return true;
         disconnect();
         return false; // EGL thread owns the SurfaceTexture until its window is released.
     }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture st){
         if(closed||!active||video==null||video.readyToken!=sequence)return;
+        long stamp=System.nanoTime();
+        if(textureNs!=0)textureGaps.add((stamp-textureNs)/1000);
+        textureNs=stamp;
         long now=SystemClock.uptimeMillis();
         if(lastUpdate!=0)maxGap=Math.max(maxGap,now-lastUpdate);
         lastUpdate=now;updates++;
@@ -364,17 +505,44 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         layer.alpha=1;layer.flags&=~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         windows.updateViewLayout(root,layer);
         sharing=3;hud.active();
-        SessionLog.event("REVEAL textureUpdated=true attempt="+sequence);
+        SessionLog.event("REVEAL textureUpdated=true attempt="+sequence+" readyMs="+(stamp-startNs)/1000000);
     }
-    void report(int token,int changed,int generated,int interpolated,long interval,long submitUs,long gpuUs,int drawn,boolean lsfg,long jobUs){
+    void report(int token,int changed,int generated,int interpolated,long interval,long submitUs,long gpuUs,int drawn,boolean lsfg,long jobUs,int win,int swaps,int pub,int hit,int miss){
         if(!active||closed||token!=sequence)return;
         int consumed=(int)Math.round(updates*1e6/interval);
         int output=Math.min(lsfg?drawn:generated,consumed);
         Display panel=root.getDisplay();
         float modeHz=panel==null?0:panel.getMode().getRefreshRate();
-        SessionLog.event("textureUpdatesPerSec="+consumed+" hudFPS="+output+" armed="+armed+" hz="+hz+
-            " monitoring="+hud.monitoring()+" modeHz="+modeHz+" maxUpdateGapMs="+maxGap+" missedVsync="+pacer.missed+" busyTicks="+video.dropped);
+        long boundary=System.nanoTime(),displayUs=(boundary-displayWindowNs)/1000;
+        int tickRate=DiagWindow.rate(tickCallbacks,displayUs);
+        int scheduledRate=DiagWindow.rate(scheduledTicks,displayUs);
+        SessionLog.event("VSYNC attempt="+token+" win="+win+" displayUs="+displayUs+" callbacks="+tickCallbacks+
+            " scheduled="+scheduledTicks+" callbackHz="+tickRate+" scheduledHz="+scheduledRate+
+            " cap="+diagCap+" sync="+sync+" target="+target+" multiplier="+multiplier+
+            " trialStage="+trial.stage+" touchAgeMs="+(lastTouch==0?-1:SystemClock.elapsedRealtime()-lastTouch)+" textureFPS="+DiagWindow.rate(updates,displayUs)+tickGaps.take("tickGap"));
+        displayWindowNs=boundary;tickCallbacks=scheduledTicks=0;
+        int gap95=textureGaps.p95();
+        SessionLog.event("DISPLAY attempt="+token+" win="+win+" updates="+updates+textureGaps.take("textureGap")+" textureUpdatesPerSec="+consumed+" hudFPS="+output+" armed="+armed+" hz="+hz+
+            " activeEngine="+liveEngine.replace(" ","_")+" flow="+lsfgPercent+" monitoring="+hud.monitoring()+" modeHz="+modeHz+" maxUpdateGapMs="+maxGap+" missedVsync="+pacer.missed+" busyTicks="+video.dropped);
         if(armed){
+            if(lsfg && asyncLsfg && lsfgMultiplier==2 && lsfgPercent>50 && ("LSFG 3.1".equals(liveEngine)||"LSFG 4.0".equals(liveEngine))){
+                int next=guard2.sample(width,height,lsfgPercent,win,interval,jobUs,pub,hit,miss,output);
+                if(next!=lsfgPercent){changeQuality(next,"late");return;}
+            }
+            if(lsfg && "LSFG 3.1".equals(liveEngine) && trial.advance(modeHz,tickRate)){
+                float rate=trial.stage==2?trial.max:0;
+                int old=layer.preferredDisplayModeId;
+                float prev=layer.preferredRefreshRate;
+                try{
+                    layer.preferredDisplayModeId=0;layer.preferredRefreshRate=trial.stage==2?rate:0;
+                    windows.updateViewLayout(root,layer);
+                    voteView(rate);
+                    SessionLog.event("TRIPLE_RETRY preferredHz="+rate+" fromMode="+old+" displayHz="+hz);
+                }catch(RuntimeException ex){
+                    layer.preferredDisplayModeId=old;layer.preferredRefreshRate=prev;
+                    SessionLog.error("triple_retry",ex);
+                }
+            }
             if(lsfg && retryMode!=0 && "LSFG 4.0".equals(liveEngine) && refreshRetry.due(hz,modeHz)){
                 int oldMode=layer.preferredDisplayModeId;
                 try{
@@ -388,6 +556,10 @@ public final class ProjectionService extends Service implements Choreographer.Vs
                 }
             }
             String timing="提交 "+ms(submitUs)+"\n"+(useLsfg?"显示合成 ":"GPU 耗时 ")+ms(gpuUs);
+            if(hud.monitoring()){
+                timing+="\n回调 "+tickRate+" · 调度 "+scheduledRate+"\n提交 "+swaps+" · 纹理 "+consumed+"\n屏幕 "+Math.round(modeHz)+" Hz · P95 "+(gap95<0?"—":gap95+"ms");
+                if(lsfg)timing+="\n发布 "+pub+" 帧/秒\n命中 "+hit+" · 未取到 "+miss;
+            }
             hud.rates(changed,output,interpolated,generated,deviceStats,timing,lsfg&&jobUs>0?ms(jobUs):"—");
             if(output<20 || video.dropped>2 || pacer.missed>2 || maxGap>100){
                 SessionLog.event("LOW_RATE in="+changed+" out="+output+" submitUs="+submitUs+
@@ -407,6 +579,7 @@ public final class ProjectionService extends Service implements Choreographer.Vs
                 if(display==null)throw new IllegalStateException("display");
             }else if(active)display.setSurface(surface);
             SessionLog.event("virtual display attached active="+active);
+            schedulePrewarm();
         }catch(RuntimeException ex){fail("无法连接共享画面",ex);}
     }
     void disconnect(){
@@ -420,9 +593,11 @@ public final class ProjectionService extends Service implements Choreographer.Vs
         main.post(()->{if(!closed){toast(message);stopSelf();}});
     }
     @Override public void onDestroy(){
+        main.removeCallbacks(hideNotice);hideNotice.run();
         if(layer!=null)backEnabled(false);
+        if(current==this)current=null;
         sharing=0;liveEngine=liveSize="";
-        closed=true;active=false;sampler.shutdownNow();
+        main.removeCallbacks(prepareIdle);releaseVote();closed=true;active=false;sampler.shutdownNow();
         main.removeCallbacks(timeout);
         Choreographer.getInstance().removeVsyncCallback(this);
         if(display!=null){display.release();display=null;}

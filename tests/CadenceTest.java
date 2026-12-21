@@ -139,6 +139,39 @@ public class CadenceTest {
             for(int count:hits)assert count==250:java.util.Arrays.toString(hits);
             System.out.println(m+"x phases at 120Hz, 10s "+java.util.Arrays.toString(hits));
         }
+        for(int hz:new int[]{60,120}){ int m=2;
+            FrameSlots bank=new FrameSlots(m-1);
+            Cadence c=new Cadence();c.buffered=true;c.delayUs=DoubleGuard.buffer(m,false,2400,1504,60,true);
+            assert c.limitQueue(m)==(m>2);
+            long last=-1;
+            int[] hits=new int[m];
+            for(int tick=0;tick<hz*11;tick++){
+                long now=1000000L+Math.round(tick*1e6/hz);
+                int frame=(int)((now-1000000)/40000);
+                long src=1000000+frame*40000L;
+                if(c.push(src,Cadence.MOTION) && c.count>1){
+                    int[] indices=new int[m-1];
+                    for(int i=0;i<indices.length;i++)indices[i]=bank.reserve();
+                    bank.publishPair(indices,src);
+                }
+                assert c.sample(now,m,hz);
+                long pts=c.time[c.a]+Math.round(c.mix*(c.time[c.b]-c.time[c.a]));
+                if(pts==last)continue;
+                assert pts>last;
+                last=pts;
+                int phase=Math.round(c.mix*m);
+                if(phase>0){
+                    long key=FrameSlots.key(c.time[c.b],phase);
+                    assert bank.acquire(key)>=0;
+                    bank.release(0);
+                    assert bank.acquire(key)==-1;
+                }
+                if(tick>=hz)hits[phase]++;
+            }
+            assert bank.takeExpired()==0;
+            for(int count:hits)assert count==250:java.util.Arrays.toString(hits);
+            System.out.println(m+"x phases at "+hz+"Hz 100ms, 10s "+java.util.Arrays.toString(hits));
+        }
         Cadence high=new Cadence();high.buffered=true;
         for(int i=0;i<24;i++)high.push(1_000_000+i*27778L,Cadence.MOTION);
         assert high.limitQueue(2);

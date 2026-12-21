@@ -82,7 +82,27 @@ final class VideoOutput {
     void resize(int x,int y){
         worker.post(()->renderer.resize(x,y));
     }
+    private volatile int generation;
+    void prewarm(WarmKey key){
+        int id=++generation;
+        worker.removeCallbacks(releaseIdle);
+        worker.post(()->{
+            if(stopped||requested!=0||generation!=id||host.active)return;
+            long t=System.nanoTime();
+            SessionLog.event("PREWARM start key="+key);
+            boolean ok=renderer.prewarm(key);
+            SessionLog.event("PREWARM ready="+ok+" elapsedMs="+(System.nanoTime()-t)/1000000+" key="+key);
+            host.main.post(()->{
+                if(stopped||generation!=id||host.active||host.video!=this||host.closed)return;
+                if(ok){
+                    worker.postDelayed(releaseIdle,90000);
+                    host.showStatus((key.four?"4.0":"3.1")+" 预热完成 · "+key.mult+"× · "+key.flow+"%  长按小窗开启");
+                }else if(key.four)host.showStatus("4.0 预热失败 · 启动时重试");
+            });
+        });
+    }
     void start(int token,int w,int h){
+        generation++;
         worker.removeCallbacks(releaseIdle);
         prepared=0;requested=token;readyToken=0;diagnostic="waiting_frames";dropped=0;
         worker.post(()->{
@@ -99,6 +119,7 @@ final class VideoOutput {
     }
     void cancel(){cancel(false);}
     void cancel(boolean warm){
+        generation++;
         requested=0;prepared=0;readyToken=0;
         worker.removeCallbacks(releaseIdle);
         if(!stopped){

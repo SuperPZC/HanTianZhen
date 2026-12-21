@@ -123,6 +123,9 @@ final class LsfgWorker {
     void releaseMidpoint(){engine.releaseMidpoint();}
     void late(){engine.late();}
     long lastJobUs(){return engine.lastJobUs;}
+    int published(){return engine.lastPublished;}
+    int hits(){return engine.lastUsed;}
+    int misses(){return engine.lastMissing;}
     String stats(){
         String s=engine.stats()+" qMax="+highWater+" qFull="+blocked;
         highWater=queued.get();blocked=0;return s;

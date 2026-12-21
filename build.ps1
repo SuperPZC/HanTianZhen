@@ -29,7 +29,10 @@ function Invoke-BuildTool([string]$File) {
 }
 Push-Location $root
 try {
-    Invoke-BuildTool "$jdk\javac.exe" --release 11 -encoding UTF-8 -d $tests src\CaptureSize.java src\HudMetrics.java src\BadgeDock.java tests\BadgeDockTest.java tests\DisplayOptionsTest.java src\Cadence.java src\FrameSlots.java src\FrameGuard.java src\FramePacer.java src\SessionLog.java src\LsfgResources.java src\Lsfg4Hashes.java tests\LsfgResourcesTest.java tests\CadenceTest.java tests\FrameGuardTest.java tests\FramePacerTest.java tests\SessionLogTest.java
+    Invoke-BuildTool "$jdk\javac.exe" --release 11 -encoding UTF-8 -d $tests src\HomeLayout.java tests\HomeLayoutTest.java src\WarmKey.java src\DoubleGuard.java src\RefreshTrial.java src\DiagWindow.java tests\WarmKeyTest.java tests\DoubleGuardTest.java tests\RefreshTrialTest.java tests\DiagWindowTest.java src\CaptureSize.java src\HudMetrics.java src\BadgeDock.java tests\BadgeDockTest.java tests\DisplayOptionsTest.java src\Cadence.java src\FrameSlots.java src\FrameGuard.java src\FramePacer.java src\SessionLog.java src\LsfgResources.java src\Lsfg4Hashes.java tests\LsfgResourcesTest.java tests\CadenceTest.java tests\FrameGuardTest.java tests\FramePacerTest.java tests\SessionLogTest.java
+    foreach($name in 'HomeLayoutTest','WarmKeyTest','DoubleGuardTest','RefreshTrialTest','DiagWindowTest'){
+        Invoke-BuildTool "$jdk\java.exe" -ea -cp $tests "cn.filmflow.lab.$name"
+    }
     Invoke-BuildTool "$jdk\java.exe" -ea -cp $tests cn.filmflow.lab.BadgeDockTest
     Invoke-BuildTool "$jdk\java.exe" -ea -cp $tests cn.filmflow.lab.DisplayOptionsTest
     if($TestDll){
@@ -53,10 +56,10 @@ try {
     $bin=Join-Path $Ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
     Invoke-BuildTool "$bin\llvm-strip.exe" --strip-unneeded "$out\libfilmflow31.so" -o "$arm\libfilmflow31.so"
     Invoke-BuildTool "$jdk\jar.exe" uf "$build\base.apk" -C $build classes.dex -C $build lib
-    $unsigned=Join-Path $dist 'HanTianZhen-0.16.0-unsigned.apk'
+    $unsigned=Join-Path $dist 'HanTianZhen-0.20.0-unsigned.apk'
     Invoke-BuildTool "$bt\zipalign.exe" '-f' 4 "$build\base.apk" $unsigned
     if(!$Keystore){Get-FileHash $unsigned;return}
-    $apk=Join-Path $dist 'HanTianZhen-0.16.0-arm64-v8a.apk'
+    $apk=Join-Path $dist 'HanTianZhen-0.20.0-arm64-v8a.apk'
     $options=@()
     if($env:HTZ_STORE_PASS){$options=@('--ks-pass','env:HTZ_STORE_PASS')}
     Invoke-BuildTool "$jdk\java.exe" -jar "$bt\lib\apksigner.jar" sign --ks $Keystore @options --v4-signing-enabled false --out $apk $unsigned

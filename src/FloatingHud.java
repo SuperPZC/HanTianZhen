@@ -625,23 +625,8 @@ final class FloatingHud {
         }
         body.addView(actions,-1,-2);
         boolean lsfg=usingLsfg();
-        if(lsfg && !LsfgSettings.four(context)){
-            TextView mode=text("固定倍率 · 自动上限",14,WHITE);
-            mode.setPadding(0,dp(12),0,0);
-            body.addView(mode,-1,-2);
-            TextView[] factors=new TextView[2];
-            choices(body,factors,0,"2×","3× 实验");
-            Runnable update=()->{
-                int selected=LsfgSettings.multiplier(context);
-                for(int i=0;i<factors.length;i++)mark(factors[i],i+2==selected);
-            };
-            for(int i=0;i<factors.length;i++){
-                int factor=i+2;
-                factors[i].setOnClickListener(v->{LsfgSettings.setMultiplier(context,factor);update.run();});
-            }
-            update.run();
-        }else if(!lsfg)rateControls(body);
-        motionControls(body,lsfg);
+        if(lsfg)RateRow.add(body,context,engineTitle,restart);
+        else {rateControls(body);motionControls(body,false);}
         Switch vsync=new Switch(context);
         Ink.tint(vsync);
         vsync.setText("垂直同步");vsync.setTextColor(WHITE);vsync.setTextSize(15);

@@ -248,7 +248,7 @@ public:
         dev=device;gpu=physical;queue=q;family=index;external=imported;nulls=nullDescriptor;
         width=w;height=h;sw=uint32_t(w*scale);sh=uint32_t(h*scale);
         auto edge=std::min(sw,sh);
-        if(edge<=256 || edge>2048 || (scale!=.75f && scale!=.5f) || code.size()!=32)
+        if(edge<=256 || edge>2048 || (scale!=.75f && scale!=.6f && scale!=.5f) || code.size()!=32)
             throw std::runtime_error("unsupported LSFG40 dimensions or model");
         std::copy_n(shared,5,io);
         VkPhysicalDeviceProperties props{};vkGetPhysicalDeviceProperties(gpu,&props);

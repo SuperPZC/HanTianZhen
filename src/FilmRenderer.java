@@ -62,7 +62,24 @@ final class FilmRenderer {
     boolean probing(){return inputFence!=0;}
     private int session,detailProbe,rescued,reviewed;
     private final ByteBuffer diffs=ByteBuffer.allocateDirect(W*H*4);
+    private WarmKey preload;
+    boolean prewarm(WarmKey key){
+        if(lsfg!=null && engine4==key.four && engineScale==key.flow && engineMultiplier==key.mult &&
+            (preload!=null?preload.matchesEngine(key):w==key.x&&h==key.y))return lsfg.split();
+        releaseEngine();
+        try{
+            engine4=key.four;engineScale=key.flow;engineMultiplier=key.mult;
+            lsfg=new LsfgWorker(host,key.x,key.y,fbo,key.flow/100f,true,key.mult,key.four,onInput);
+            if(!lsfg.split()){releaseEngine();return false;}
+            preload=key;
+            return true;
+        }catch(RuntimeException|LinkageError|OutOfMemoryError e){
+            SessionLog.event("PREWARM failed="+e.getClass().getSimpleName());
+            releaseEngine();return false;
+        }
+    }
     void releaseEngine(){
+        preload=null;
         if(lsfg!=null){lsfg.close();lsfg=null;}
         clearProbe();
         clock.buffered=false;
@@ -79,10 +96,16 @@ final class FilmRenderer {
         int token=session;
         host.main.post(()->host.engineResult(token,false,false,false));
     }
+    private final DiagWindow swaps=new DiagWindow(),swapCost=new DiagWindow();
+    private int window;
+    private boolean firstInput,firstMid;
     void reset(int x,int y,int token){
+        swaps.reset();swapCost.reset();window=0;firstInput=firstMid=true;
         clearProbe();
         boolean warm=host.useLsfg && host.asyncLsfg && lsfg!=null &&
-            x==w && y==h && engine4==host.lsfg4 && engineScale==host.lsfgPercent && engineMultiplier==host.lsfgMultiplier && lsfg.restart();
+            (preload==null?x==w && y==h:preload.matches(x,y,host.lsfgPercent,host.lsfgMultiplier)) && engine4==host.lsfg4 && engineScale==host.lsfgPercent && engineMultiplier==host.lsfgMultiplier && lsfg.restart();
+        if(preload!=null)SessionLog.event("PREWARM consumed="+warm+" key="+preload);
+        preload=null;
         if(!warm)releaseEngine();
         probeCount=staleProbes=0;probeTime=maxProbeTime=submitCaptureMax=0;queueBlocked=false;
         lastSwapAt=maxSwapGap=0;
@@ -124,7 +147,7 @@ final class FilmRenderer {
                 }
             }
             clock.steadyDouble=engine4 && engineMultiplier==2;
-            clock.delayUs=Cadence.bufferFor(engineMultiplier,engine4,w,h,engineScale);
+            clock.delayUs=DoubleGuard.buffer(engineMultiplier,engine4,w,h,engineScale,lsfg.split());
             boolean split=clock.buffered=lsfg.split();
             SessionLog.event(engineTag()+" READY initMs="+(System.nanoTime()-start)/1000000+" split="+clock.buffered+
                 " bufferUs="+(clock.buffered?clock.delayUs:60000));
@@ -357,6 +380,7 @@ final class FilmRenderer {
         long pts=sourceTime(now);
         maxCaptureGap=Math.max(maxCaptureGap,now-lastInput);
         lastInput=now;received++;
+        if(firstInput){firstInput=false;SessionLog.event("FIRST_INPUT attempt="+session);}
         int next=images[clock.reserveInput()];
         target(next,w,h,capture);
         glUniformMatrix4fv(glGetUniformLocation(capture,"transform"),1,false,matrix,0);
@@ -441,14 +465,14 @@ final class FilmRenderer {
     void recordSwap(long duration,long eglUs){
         long now=System.nanoTime()/1000;
         if(lastSwapAt!=0){
-            long gap=now-lastSwapAt;
+            long gap=now-lastSwapAt;swaps.add(gap);
             maxSwapGap=Math.max(maxSwapGap,gap);
             if(gap>=60000 && clock.steadyDouble && clock.buffered)
                 SessionLog.event("SWAP_GAP gapUs="+gap+" sourceAgeUs="+(now-lastInput)
                     +" rawPairUs="+clock.pairCaptureUs()+" displayPairUs="+clock.pairDisplayUs()
                     +" phase="+clock.mix+" early="+clock.earlyPair+" eglUs="+eglUs);
         }
-        lastSwapAt=now;
+        swapCost.add(eglUs);lastSwapAt=now;
         submitted++;totalUs+=duration;maxUs=Math.max(maxUs,duration);swapUs+=eglUs;
     }
     private void stats(long now,int token){
@@ -457,7 +481,9 @@ final class FilmRenderer {
         double rate=1_000_000./interval;
         int in=(int)Math.round(changes*rate),out=(int)Math.round(unique*rate),mid=(int)Math.round(warps*rate);
         long cpu=submitted==0?-1:totalUs/submitted,gpuUs=gpu.takeUs();
-        SessionLog.event("STATS intervalUs="+interval+" callbacks="+callbacks.getAndSet(0)+" capture="+received+
+        final int win=++window;
+        String id=" attempt="+token+" win="+win;
+        SessionLog.event("STATS"+id+" intervalUs="+interval+" callbacks="+callbacks.getAndSet(0)+" capture="+received+
             " inFPS="+in+" outFPS="+out+" interpolated="+mid+
             " draws="+draws+" keepAlive="+keepAlive+" periodUs="+clock.period+" centerMean="+guard.centerMean+
             " outputLit="+output.bright+" inputAgeMs="+(now-lastInput)/1000+
@@ -473,12 +499,19 @@ final class FilmRenderer {
             " tailWaitTicks="+tailTicks+" sourceGaps="+sourceGaps+
             " callbackGapMs="+maxCallbackGap/1000+" stampGapMs="+maxStampGap/1000+" pendingAgeMs="+maxPendingAge/1000+
             " maxChangeGapMs="+maxChangeGap/1000+" motionScale="+(lsfg==null?flowPercent:host.lsfgPercent)+
-            " detailChecks="+reviewed+" rescued="+rescued+(lsfg==null?" engine=GLES":" engine="+engineTag()+lsfg.stats())+
+            " detailChecks="+reviewed+" rescued="+rescued+(lsfg==null?" engine=GLES":" engine="+engineTag())+
             " missedProbes="+missedProbes+" async="+asynchronous);
+        if(lsfg!=null)SessionLog.event("LSFG"+id+" mult="+engineMultiplier+" engine="+engineTag()+lsfg.stats());
         int drawn=(int)Math.round((draws-keepAlive)*rate);
+        final int swapRate=DiagWindow.rate(submitted,interval);
+        final int pub=lsfg==null?-1:DiagWindow.rate(lsfg.published(),interval);
+        final int hit=lsfg==null?-1:lsfg.hits(),miss=lsfg==null?-1:lsfg.misses();
+        SessionLog.event("OUTPUT"+id+" intervalUs="+interval+" swaps="+submitted+" swapFPS="+swapRate+
+            " drawnFPS="+drawn+" pubFPS="+pub+" motionFPS="+in+" captureFPS="+DiagWindow.rate(received,interval)+
+            swaps.take("swapGap")+swapCost.take("swapCost"));
         boolean ls=lsfg!=null;
         long jobUs=ls?lsfg.lastJobUs():0;
-        host.main.post(()->host.report(token,in,out,mid,interval,cpu,gpuUs,drawn,ls,jobUs));
+        host.main.post(()->host.report(token,in,out,mid,interval,cpu,gpuUs,drawn,ls,jobUs,win,swapRate,pub,hit,miss));
         probeCount=staleProbes=0;probeTime=maxProbeTime=submitCaptureMax=0;
         movieLocked=movieInputs=longShortPairs=coastInputs=copyRestarts=0;
         skippedJobs=balancedHolds=advancedTailTicks=tailRecovered=restoredPairs=earlyUsed=earlyPolls=tailTicks=sourceGaps=0;
@@ -618,6 +651,7 @@ final class FilmRenderer {
             if(clock.earlyPair)earlyUsed++;
             if(clock.steadyDouble && clock.pairDisplayUs()>90000)restoredPairs++;
         }catch(RuntimeException|LinkageError e){useIndependent(e);}
+        if(firstMid && generated!=0){firstMid=false;SessionLog.event("FIRST_MID_HIT attempt="+session);}
         lastPresent=now;
         gpu.begin();
         try{

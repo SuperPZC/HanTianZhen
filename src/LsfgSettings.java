@@ -47,8 +47,14 @@ final class LsfgSettings {
     }
     static int flowPercent(Context context){
         migrateFactor(context);
-        int value=prefs(context).getInt(four(context)?"flow40":"lsfgFlow",75);
-        if(value!=50 && value!=75){
+        SharedPreferences p=prefs(context);
+        if(p.contains("prefer60")){
+            SharedPreferences.Editor e=p.edit().remove("prefer60");
+            if(p.getBoolean("prefer60",false)&&p.getInt("lsfgFlow",75)==75)e.putInt("lsfgFlow",60);
+            e.apply();
+        }
+        int value=p.getInt(four(context)?"flow40":"lsfgFlow",50);
+        if(value!=50 && value!=60 && value!=75){
             setFlowPercent(context,75);
             return 75;
         }
@@ -68,7 +74,7 @@ final class LsfgSettings {
         return flowPercent(context)/100f;
     }
     static void setFlowPercent(Context context,int value){
-        if(value==50||value==75)
+        if(value==50||value==60||value==75)
             prefs(context).edit().putInt(four(context)?"flow40":"lsfgFlow",value).apply();
     }
 

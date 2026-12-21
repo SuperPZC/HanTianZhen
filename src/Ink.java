@@ -9,9 +9,9 @@ final class Ink {
     static final int BG=0xff101112,CARD=0xff1c1d1e,LINE=0xff413a30,GOLD=0xffebc68a,
         TEXT=0xfff7efdf,MUTED=0xffb7aea0,JADE=0xff85ceb3,RED=0xffed8877;
     static final String THEME="themeColor";
-    static int accent=GOLD;
+    static int accent=JADE;
     static void load(android.content.SharedPreferences p){
-        accent=p.getInt(THEME,GOLD);
+        accent=p.getInt(THEME,JADE);
     }
     static int shade(int alpha){
         return accent & 0xffffff | (alpha<<24);
